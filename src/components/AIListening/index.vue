@@ -8,7 +8,7 @@
               <polyline points="15 18 9 12 15 6"/>
             </svg>
           </button>
-          <span class="al-breadcrumb-parent">课堂笔记</span>
+          <span class="al-breadcrumb-parent">{{ isCoursewareOnly ? '课堂课件' : '课堂笔记' }}</span>
           <span class="al-breadcrumb-sep">/</span>
           <span class="al-breadcrumb-current">{{ meetingTitle || '未命名笔记' }}</span>
         </div>
@@ -31,8 +31,14 @@
         </div> -->
       </div>
 
+      <div v-if="isCoursewareOnly" class="al-courseware-only">
+        <div class="al-courseware-panel">
+          <ClassroomCourseware :active="true" :live-id="$route.query.liveId || ''" />
+        </div>
+      </div>
+
       <!-- ===== 主体（左右分栏） ===== -->
-      <div class="al-body">
+      <div v-else class="al-body">
       <!-- ===== 左侧：视频 + 内容 ===== -->
       <div class="al-left">
         <!-- 视频播放器 -->
@@ -520,6 +526,7 @@ export default {
   components: { ListenVideoPlayer,EmptyState, ClassroomCourseware },
   data() {
     return {
+      pageDisposed: false,
       // ===== 转写同步状态 =====
       currentTime: 0,
       playbackFiles: [],
@@ -573,6 +580,9 @@ export default {
     }
   },
   computed: {
+    isCoursewareOnly() {
+      return this.$route.query.mode === 'courseware'
+    },
     videoUrl() {
       const mainFile = this.playbackFiles.find(file => String(file.videoType) === '1')
       return (mainFile && mainFile.filePath) || this.$route.query.videoUrl || ''
@@ -593,7 +603,7 @@ export default {
       return this.$route.query.meetingId || ''
     },
     meetingTitle() {
-      return this.$route.query.meetingTitle || '未命名笔记'
+      return this.$route.query.meetingTitle || (this.isCoursewareOnly ? '未命名课堂' : '未命名笔记')
     },
     scopeText() {
       return this.$route.query.scopeText || ''
@@ -635,22 +645,15 @@ export default {
     }
   },
   mounted() {
+    if (this.isCoursewareOnly) return
     this.loadPlaybackFiles()
     this.startReplayLogSession()
     this.loadData()
   },
-  watch: {
-    '$route.query': {
-      deep: true,
-      handler() {
-        this.playbackFiles = []
-        this.loadPlaybackFiles()
-      }
-    }
-  },
   methods: {
     async loadPlaybackFiles() {
       const version = ++this.playbackLoadVersion
+      if (this.isCoursewareOnly || this.pageDisposed) return
       const context = this.playbackContext
       const mainVideoId = this.$route.query.videoId
       const teacherVideoId = this.$route.query.teacherVideoId
@@ -720,7 +723,7 @@ export default {
     },
 
     startReplayLogSession() {
-      if (this.logSessionActive) return
+      if (this.isCoursewareOnly || this.pageDisposed || this.logSessionActive) return
       this.replayHistoryLessonId = this.historyLessonId || this.liveLessonId
       this.logSessionActive = true
       this.sendReplayLog('ENTER')
@@ -763,6 +766,7 @@ export default {
 
     // ===== 初始化加载 =====
     loadData() {
+      if (this.isCoursewareOnly || this.pageDisposed) return
       this.fetchTranscript()
       this.fetchSummary()
       this.fetchQaSessions()
@@ -801,6 +805,7 @@ export default {
     },
 
     async fetchQaSessions() {
+      if (this.isCoursewareOnly || this.pageDisposed) return
       if (!this.liveLessonId || !this.teacherId) {
         console.warn('AI问答会话列表缺少参数', {
           lesson_id: this.liveLessonId,
@@ -813,6 +818,7 @@ export default {
         const res = await get('/qa/sessions', {
           lesson_id: this.liveLessonId
         }, this.getQaRequestConfig())
+        if (this.pageDisposed) return
         const data = this.getResponseData(res)
         const list = Array.isArray(data) ? data : (data && Array.isArray(data.sessions) ? data.sessions : [])
         this.qaSessionList = list
@@ -841,9 +847,10 @@ export default {
     },
 
     async fetchQaSessionDetail(sessionId) {
-      if (!sessionId || !this.teacherId) return
+      if (this.isCoursewareOnly || this.pageDisposed || !sessionId || !this.teacherId) return
       try {
         const res = await get(`/qa/sessions/${sessionId}`, {}, this.getQaRequestConfig())
+        if (this.pageDisposed) return
         const data = this.getResponseData(res)
         console.log('AI问答会话详情', data)
         this.chatMessages = this.normalizeQaMessages(data && data.messages)
@@ -921,6 +928,7 @@ export default {
     },
 
     async fetchTranscript() {
+      if (this.isCoursewareOnly || this.pageDisposed) return
         console.log(this.meetingId,'输出看下')
       if (!this.meetingId) return
       this.transcriptLoading = true
@@ -933,6 +941,7 @@ export default {
           const params = { maxResults: 50, direction: 0 }
           if (nextToken) params.nextToken = nextToken
           const res = await get(`/dingTalk/flashMinutes/${this.meetingId}/textInfos`, params, { skipErrorMessage: true })
+          if (this.pageDisposed) return
           const data = (res && res.data) || {}
           const list = data.paragraphList || []
           list.forEach(item => {
@@ -962,6 +971,7 @@ export default {
         }
         this.transcriptList = allParagraphs
       } catch (e) {
+        if (this.pageDisposed) return
         this.currentStatus = 'Error'
        Message({
           message: '笔记正在生成中，请耐心等待。',
@@ -974,6 +984,7 @@ export default {
     },
 
     async fetchSummary() {
+      if (this.isCoursewareOnly || this.pageDisposed) return
       this.summaryLoading = true
       this.summaryHtmlUrl = ''
       try {
@@ -981,12 +992,14 @@ export default {
         if (this.liveLessonId) params.liveLessonId = this.liveLessonId
         if (this.teacherId) params.teacherId = this.teacherId
         const res = await get('/dingTalk/notes/html/path', params, { skipErrorMessage: true })
+        if (this.pageDisposed) return
         if (res && res.code === 200 && res.data) {
           this.summaryHtmlUrl = res.data
            this.currentStatus2 = 'Success'
           this.fetchQaSuggestions('', 'quickQuestions')
         }
       } catch (e) {
+        if (this.pageDisposed) return
          this.currentStatus2 = 'Error'
           Message({
           message: '笔记正在生成中，请耐心等待。',
@@ -1179,7 +1192,7 @@ export default {
 
     // ===== AI问答 =====
     async sendChat(text) {
-      if (!text || !text.trim() || this.aiLoading || this.qaSessionCreating) return
+      if (this.isCoursewareOnly || this.pageDisposed || !text || !text.trim() || this.aiLoading || this.qaSessionCreating) return
       const question = text.trim()
 
       if (!this.liveLessonId || !this.teacherId) {
@@ -1208,6 +1221,7 @@ export default {
 
       try {
         const sessionId = await this.ensureQaSession(question)
+        if (this.pageDisposed) return
         aiMessage = {
           role: 'assistant',
           content: '',
@@ -1248,6 +1262,7 @@ export default {
     },
 
     async fetchQaSuggestions(lastAnswer, targetKey = 'followUpList') {
+      if (this.isCoursewareOnly || this.pageDisposed) return
       const answer = (lastAnswer || '').trim()
       const isQuickQuestions = targetKey === 'quickQuestions'
       if (isQuickQuestions) this.quickQuestionsLoading = true
@@ -1260,6 +1275,7 @@ export default {
           lesson_id: this.liveLessonId,
           last_answer: answer
         }, this.getQaRequestConfig())
+        if (this.pageDisposed) return
         const data = this.getResponseData(res)
         const suggestions = Array.isArray(data)
           ? data
@@ -1387,6 +1403,7 @@ export default {
     },
 
     enqueueTyping(content, aiMessage) {
+      if (this.pageDisposed) return
       this.typingQueue.push(...String(content).split(''))
       if (this.typingTimer) return
 
@@ -1406,7 +1423,7 @@ export default {
     flushTypingQueue() {
       return new Promise(resolve => {
         const flush = () => {
-          if (!this.typingTimer && this.typingQueue.length === 0) {
+          if (this.pageDisposed || (!this.typingTimer && this.typingQueue.length === 0)) {
             resolve()
             return
           }
@@ -1490,6 +1507,7 @@ export default {
   },
 
   beforeDestroy() {
+    this.pageDisposed = true
     this.playbackLoadVersion += 1
     this.unbindSummaryFsZoomEvents()
     this.stopReplayLogSession()
@@ -1500,6 +1518,8 @@ export default {
     if (this.typingTimer) {
       clearInterval(this.typingTimer)
     }
+    this.typingTimer = null
+    this.typingQueue = []
   }
 }
 </script>
@@ -1642,6 +1662,24 @@ $white: #fff;
 flex: 1;
 height: 0;
   overflow: hidden;
+}
+
+.al-courseware-only {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 24px;
+  background: #F7FBFF;
+  overflow: auto;
+}
+
+.al-courseware-panel {
+  width: 580px;
+  max-width: 100%;
+  min-height: 240px;
+  padding: 14px 24px 16px;
+  box-sizing: border-box;
+  background: $white;
+  border-radius: 12px;
 }
 
 // ===================================================================

@@ -70,6 +70,9 @@
                 :visible-arrow="false"
               >
                 <div class="ls_options_menu">
+                  <div class="ls_options_menu_item" @click.stop="openCourseware(item)">
+                    <span>查看课件</span>
+                  </div>
                   <div v-if="isTeacher && item.status !== 'living' " class="ls_options_menu_item"  @click.stop="handleDeleteLive(item)">
                     <span>删除</span>
                   </div>
@@ -1582,6 +1585,13 @@ created() {
         const pad = n => String(n).padStart(2, '0')
         this.classStartTime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
       }
+    },
+
+    openCourseware(item) {
+      this.$router.push({
+        name: 'AIListening',
+        query: { mode: 'courseware', liveId: item.id, meetingTitle: item.name || item.title || '' }
+      })
     },
 
     openVideoPlayer(item, fromHistory = false, contextType = fromHistory ? 'historyList' : 'studentQuiz') {

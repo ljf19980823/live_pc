@@ -102,9 +102,9 @@
       <!-- 页面内容 -->
       <main class="layout-content">
         <keep-alive :include="cachedViews" :key="cacheKey">
-          <!-- 使用路由 name 而非 fullPath 作为 key，避免相同路由在不同 query 下
-               创建多个缓存实例导致内存持续增长 -->
-          <router-view :key="$route.name" />
+          <!-- 缓存页面使用 name 避免重复缓存；听记页不缓存，切换课堂或课件模式时
+               按 fullPath 重建，清理旧播放器、请求状态和回放计时器。 -->
+          <router-view :key="$route.name === 'AIListening' ? $route.fullPath : $route.name" />
         </keep-alive>
       </main>
     </div>
