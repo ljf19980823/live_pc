@@ -41,7 +41,11 @@ function loadModule(filename, mocks = {}, globals = {}) {
   return module.exports
 }
 
-const resource = loadModule('src/utils/resource.js')
+const resource = loadModule('src/utils/resource.js', {
+  '@/api/modules/teacher': {},
+  '@/api/modules/student': {},
+  '@/utils/playbackUrlExpiry': loadModule('src/utils/playbackUrlExpiry.js')
+})
 
 function componentInstance(definition, props = {}, extras = {}) {
   const instance = { ...extras }
@@ -79,6 +83,128 @@ function harness({ role = 'TEACHER', props = {}, implementations = {}, globals =
   })
   return { instance, definition, calls, messages }
 }
+
+function listeningHarness(query, getResponse = async () => ({ data: [] })) {
+  const calls = []
+  const warnings = []
+  const definition = loadModule('src/components/AIListening/index.vue', {
+    'element-ui': { Message: value => warnings.push(value) },
+    '@/utils/request': {
+      get: (...args) => { calls.push(['get', ...args]); return getResponse(...args) },
+      post: (...args) => { calls.push(['post', ...args]); return Promise.resolve({ data: [] }) }
+    },
+    '@/utils/auth': { getUserInfo: () => ({ role: 'TEACHER', userId: 'teacher-1' }) },
+    '@/api': { batchLiveStatisticsLog: async payload => calls.push(['log', payload]) },
+    '@/utils/classroomVideoPlayback': { refreshClassroomVideos: async () => { calls.push(['video']); return [] } },
+    'markdown-it': require('markdown-it'),
+    'markdown-it-texmath': require('markdown-it-texmath'),
+    'katex': require('katex'),
+    'katex/dist/katex.min.css': {}
+  }, { setInterval, clearInterval, clearTimeout, window: { removeEventListener() {} } }).default
+  const instance = componentInstance(definition, {}, { $route: { query }, $nextTick: fn => fn(), $refs: {} })
+  return { instance, definition, calls, warnings }
+}
+
+function vueMethod(filename, name) {
+  const parser = babelRequire('@babel/parser')
+  const generate = babelRequire('@babel/generator').default
+  const { script } = compiler.parseComponent(fs.readFileSync(path.join(root, filename), 'utf8'))
+  const ast = parser.parse(script.content, { sourceType: 'module' })
+  const component = ast.program.body.find(node => node.type === 'ExportDefaultDeclaration').declaration
+  const methods = component.properties.find(node => node.key.name === 'methods')
+  const method = methods.value.properties.find(node => node.key.name === name)
+  return vm.runInNewContext('({' + generate(method).code + '}).' + name, {
+    getUserInfo: () => ({ userId: 'teacher-1' }), console: { log() {} }
+  })
+}
+
+test('pending classroom entrances use the live record ID without requiring a task or entering live', () => {
+  for (const filename of ['src/views/teacher/Online/index.vue', 'src/views/Student/Online/index.vue']) {
+    const routes = []
+    vueMethod(filename, 'openCourseware').call({ $router: { push: route => routes.push(route) } }, {
+      id: 'pending-live', liveLessonId: 'lesson-must-not-be-used', historyLessonId: 'history-must-not-be-used', name: '待启课堂'
+    })
+    assert.deepEqual(plain(routes), [{ name: 'AIListening', query: { mode: 'courseware', liveId: 'pending-live', meetingTitle: '待启课堂' } }])
+  }
+})
+
+test('teacher uploads to a pending live record and students read the same resources', async () => {
+  const resources = []
+  const props = { historyLessonId: '', liveId: 'pending-live' }
+  const { instance: teacher, calls } = harness({ props, implementations: {
+    uploadSharedResource: data => {
+      assert.equal(data.get('liveId'), 'pending-live')
+      assert.equal(data.has('historyLessonId'), false)
+      assert.equal(data.has('liveLessonId'), false)
+      resources.push({ id: 'uploaded', name: data.get('file').name })
+    },
+    getSharedResourceList: () => ({ data: { list: resources, total: resources.length } })
+  } })
+  await teacher.uploadFile(new File(['content'], '预习课件.pdf'))
+  await tick()
+  assert.equal(teacher.resources[0].name, '预习课件.pdf')
+  assert.deepEqual(plain(calls[1].args[0]), { liveId: 'pending-live', pageNum: 1, pageSize: 20 })
+  const { instance: student, calls: studentCalls } = harness({ role: 'STUDENT', props, implementations: {
+    getSharedResourceList: () => ({ data: { list: resources, total: resources.length } })
+  } })
+  await student.fetchResources()
+  assert.equal(student.resources[0].id, 'uploaded')
+  assert.equal(student.canManage(student.resources[0]), false)
+  assert.deepEqual(plain(studentCalls[0].args[0]), { liveId: 'pending-live', pageNum: 1, pageSize: 20 })
+})
+
+test('courseware-only mode skips all replay, AI initialization, and replay statistics even with stale query fields', async () => {
+  const { instance, definition, calls } = listeningHarness({
+    mode: 'courseware', liveId: 'pending-live', videoId: 'video', meetingId: 'task', liveLessonId: 'lesson',
+    teacherId: 'teacher', playbackContext: JSON.stringify({ type: 'historyList' })
+  })
+  definition.mounted.call(instance)
+  await Promise.all([
+    instance.loadPlaybackFiles(), instance.loadData(), instance.fetchTranscript(), instance.fetchSummary(),
+    instance.fetchQaSessions(), instance.fetchQaSessionDetail('session'), instance.fetchQaSuggestions(''), instance.sendChat('问题')
+  ])
+  instance.startReplayLogSession()
+  definition.beforeDestroy.call(instance)
+  assert.deepEqual(calls, [])
+  assert.equal(instance.logSessionActive, false)
+})
+
+test('ordinary playback still initializes transcript, summary, sessions, and ENTER/LEAVE statistics', async () => {
+  const { instance, definition, calls } = listeningHarness({
+    meetingId: 'task', liveLessonId: 'lesson', historyLessonId: 'history', teacherId: 'teacher'
+  })
+  definition.mounted.call(instance)
+  await tick()
+  assert.deepEqual(calls.filter(call => call[0] === 'get').map(call => call[1]), [
+    '/dingTalk/flashMinutes/task/textInfos', '/dingTalk/notes/html/path', '/qa/sessions'
+  ])
+  definition.beforeDestroy.call(instance)
+  assert.deepEqual(calls.filter(call => call[0] === 'log').map(call => call[1].logs[0].eventType), ['ENTER', 'LEAVE'])
+  assert.equal(calls.find(call => call[0] === 'log')[1].logs[0].historyLessonId, 'history')
+})
+
+test('leaving playback discards late AI results without pagination or suggestion/detail follow-up requests', async () => {
+  const pending = []
+  const { instance, definition, calls, warnings } = listeningHarness({
+    meetingId: 'task', liveLessonId: 'lesson', teacherId: 'teacher'
+  }, () => {
+    const request = deferred()
+    pending.push(request)
+    return request.promise
+  })
+  definition.mounted.call(instance)
+  definition.beforeDestroy.call(instance)
+  pending[0].resolve({ data: { paragraphList: [], hasNext: true, nextToken: 'next' } })
+  pending[1].resolve({ code: 200, data: 'https://files.test/summary.html' })
+  pending[2].resolve({ data: [{ session_id: 'session' }] })
+  await tick()
+  assert.equal(calls.filter(call => call[0] === 'get').length, 3)
+  assert.equal(calls.filter(call => call[0] === 'post').length, 0)
+  assert.equal(instance.summaryHtmlUrl, '')
+  assert.equal(instance.qaSessionList.length, 0)
+  assert.equal(warnings.length, 0)
+  await instance.flushTypingQueue()
+})
 
 test('resource IDs are exclusive, history takes precedence, and liveLessonId is never used', () => {
   assert.deepEqual(plain(resource.getResourceAssociation({ historyLessonId: ' h ', liveId: 'l' })), { historyLessonId: 'h' })
@@ -347,6 +473,7 @@ test('preview opens without waiting for progress persistence and a stale list ca
   } })
   page.resources = [item]
   const opening = page.openResource(item)
+  await tick()
   assert.equal(page.previewKind, 'document')
   assert.equal(page.resources[0].progressPercent, 20)
   request.resolve({ data: true })
@@ -365,6 +492,7 @@ test('PDF progress success with an empty data payload refreshes the list and mar
     page.resources = [item]
     page.pageNum = 2
     const opening = page.openResource(item)
+    await tick()
     assert.equal(page.previewKind, 'document')
     request.resolve(response)
     await opening
@@ -447,6 +575,7 @@ test('links report only after valid opening; rejected, failed, and obsolete open
     window: { electronAPI: { openInAppUrl: () => opening.promise } }
   } })
   const viewing = page.openResource(item)
+  await tick()
   page.historyLessonId = 'history-2'
   definition.watch.contextKey.call(page)
   opening.resolve(true)
@@ -607,6 +736,7 @@ test('teacher downloads preserve the suffix, block duplicates, and fall back for
   } })
   const item = { id: 'r1', name: '课件无后缀', fileUrl: 'https://files.test/file.pdf?token=1' }
   const downloading = page.downloadResource(item)
+  await tick()
   await page.downloadResource(item)
   assert.equal(page.downloadingIds.length, 1)
   request.resolve({ ok: true, blob: () => new Blob(['file']) })
@@ -619,19 +749,10 @@ test('teacher downloads preserve the suffix, block duplicates, and fall back for
 })
 
 test('playback entrances distinguish history record IDs from livebroadcast IDs', () => {
-  const parser = babelRequire('@babel/parser')
-  const generate = babelRequire('@babel/generator').default
   for (const filename of ['src/views/teacher/Online/index.vue', 'src/views/Student/Online/index.vue', 'src/views/teacher/LiveClass/index.vue']) {
-    const { script } = compiler.parseComponent(fs.readFileSync(path.join(root, filename), 'utf8'))
-    const ast = parser.parse(script.content, { sourceType: 'module' })
-    const component = ast.program.body.find(node => node.type === 'ExportDefaultDeclaration').declaration
-    const methods = component.properties.find(node => node.key.name === 'methods')
-    const openVideo = methods.value.properties.find(node => node.key.name === 'openVideoPlayer')
-    const fn = vm.runInNewContext('({' + generate(openVideo).code + '}).openVideoPlayer', {
-      getUserInfo: () => ({ userId: 'teacher-1' }), console: { log() {} }
-    })
+    const fn = vueMethod(filename, 'openVideoPlayer')
     const routes = []
-    const page = { $router: { push: route => routes.push(route) } }
+    const page = { $router: { push: route => routes.push(route) }, getPlaybackRefreshContext: () => ({ type: 'historyList' }) }
     fn.call(page, { id: 'history-record', taskUuid: 'task', liveLessonId: 'lesson' }, true)
     assert.equal(routes[0].query.historyLessonId, 'history-record')
     assert.equal(routes[0].query.liveId, '')
@@ -642,7 +763,8 @@ test('playback entrances distinguish history record IDs from livebroadcast IDs',
 })
 
 test('courseware and host templates compile with the existing Vue compiler', () => {
-  for (const filename of [coursewarePath, 'src/components/AIListening/index.vue', 'src/components/FilePreview/index.vue']) {
+  for (const filename of [coursewarePath, 'src/components/AIListening/index.vue', 'src/components/FilePreview/index.vue',
+    'src/layouts/DefaultLayout.vue', 'src/views/teacher/Online/index.vue', 'src/views/Student/Online/index.vue']) {
     const { template } = compiler.parseComponent(fs.readFileSync(path.join(root, filename), 'utf8'))
     const compiled = compiler.compileTemplate({ source: template.content, filename })
     assert.deepEqual(compiled.errors, [], filename)
