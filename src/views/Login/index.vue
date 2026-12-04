@@ -370,6 +370,10 @@ export default {
     async handleLogin() {
       if (!this.refreshLoginAccess()) return
       if (this.loading) return
+      if (!this.hasAgreed) {
+        this.$message.warning('请先阅读并同意用户协议和隐私政策')
+        return
+      }
       if (!this.form.userName.trim()) {
         this.$message.warning('请输入账号名/账号ID')
         return
@@ -537,6 +541,10 @@ export default {
     async handleCodeLogin() {
       if (!this.refreshLoginAccess()) return
       if (this.codeLoginLoading) return
+      if (!this.hasAgreed) {
+        this.$message.warning('请先阅读并同意用户协议和隐私政策')
+        return
+      }
       if (!this.phoneForm.phone.trim()) {
         this.$message.warning('请输入手机号')
         return
