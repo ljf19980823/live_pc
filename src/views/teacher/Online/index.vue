@@ -74,14 +74,14 @@
                 :visible-arrow="false"
               >
                 <div class="ls_options_menu">
-                  <div v-if="isTeacher" class="ls_options_menu_item" @click.stop="openCourseware(item)">
-                    <span>上传课件</span>
+                  <div class="ls_options_menu_item"  @click.stop="openDetail(item)">
+                    <span>详情</span>
                   </div>
                   <div v-if="isTeacher && item.status !== 'living' " class="ls_options_menu_item"  @click.stop="handleDeleteLive(item)">
                     <span>删除</span>
                   </div>
-                  <div class="ls_options_menu_item"  @click.stop="openDetail(item)">
-                    <span>详情</span>
+                  <div v-if="isTeacher" class="ls_options_menu_item" @click.stop="openCourseware(item)">
+                    <span>上传课件</span>
                   </div>
                 </div>
                 <div slot="reference" class="pending-card__more">
@@ -384,9 +384,28 @@
             class="quiz-card"
             @click="openQuizDetail(item)"
           >
-            <el-tooltip :content="item.name" placement="top" :enterable="false">
-              <div class="quiz-card__title">{{ item.name }}</div>
-            </el-tooltip>
+            <div class="quiz-card__header">
+              <el-tooltip :content="item.name" placement="top" :enterable="false">
+                <div class="quiz-card__title">{{ item.name }}</div>
+              </el-tooltip>
+              <div v-if="canSupplementQuiz(item)" class="quiz-card__more-box" @click.stop>
+                <el-popover
+                  :value="supplementMenuId === quizMenuKey(item)"
+                  placement="bottom-end"
+                  trigger="click"
+                  popper-class="ls_options_popover"
+                  :visible-arrow="false"
+                  @input="supplementMenuId = $event ? quizMenuKey(item) : ''"
+                >
+                  <div class="ls_options_menu">
+                    <button type="button" class="ls_options_menu_item quiz-card__menu-item" @click.stop="openSupplementQuiz(item)">追加发布</button>
+                  </div>
+                  <button slot="reference" type="button" class="quiz-card__more" aria-label="课后测试更多操作" @click.stop>
+                    <img src="@/assets/images/online/options.png" alt="" />
+                  </button>
+                </el-popover>
+              </div>
+            </div>
             <div class="quiz-card__info">
               <div class="quiz-card__pill">{{ item.teacherName2 || item.teacherName || '-' }}</div>
               <div class="quiz-card__pill">{{ item.subjectName || item.subject || '-' }}</div>
@@ -428,6 +447,14 @@
       :className="quizClassName"
       :courseInfo="currentQuizCourse"
       @close="showQuizDetail = false"
+    />
+
+    <SupplementAfterQuizDialog
+      v-if="supplementQuiz"
+      :quiz="supplementQuiz"
+      :class-options="classList"
+      @close="supplementQuiz = null"
+      @published="onSupplementPublished"
     />
 
 
@@ -897,17 +924,20 @@ import EmptyState from '@/components/EmptyState/index.vue'
 import DialogCustome from '@/components/DialogCustome/index.vue'
 import VideoPlayer from '@/components/VideoPlayer/index.vue'
 import AfterClassTestDetail from '@/views/teacher/Class/AfterClassTestDetail.vue'
+import SupplementAfterQuizDialog from './components/SupplementAfterQuizDialog.vue'
 import PublishAfterQuizDialog from '@/views/teacher/publishTest/components/PublishAfterQuizDialog.vue'
 import { savePracticeRouteConfig } from '@/utils/practiceRoute'
 import { getToken, getUserInfo } from '@/utils/auth'
 import { mapGetters } from 'vuex'
 export default {
   name: 'Online',
-  components: { EmptyState, DialogCustome, VideoPlayer, AfterClassTestDetail, PublishAfterQuizDialog },
+  components: { EmptyState, DialogCustome, VideoPlayer, AfterClassTestDetail, PublishAfterQuizDialog, SupplementAfterQuizDialog },
   directives: { Clickoutside },
   data() {
     return {
       publishDialogVisible: false,
+      supplementQuiz: null,
+      supplementMenuId: '',
       activeTab: 'live',
       tabs: [
         { key: 'live', label: '待启课堂' },
@@ -2364,19 +2394,23 @@ created() {
     confirmQuizKeyword() {
       this.quizSuggestVisible = false
     },
-    async fetchQuizList() {
+    async fetchQuizList(options = {}) {
       this.quizLoading = true
       try {
-        const res = await getAfterQuizTeacherList(this.buildQuizPlaybackParams())
+        const res = await getAfterQuizTeacherList(this.buildQuizPlaybackParams(), { skipErrorMessage: !!options.skipErrorMessage })
         const data = (res && res.data) || {}
         this.quizList = Array.isArray(data.list) ? data.list : []
         this.quizTotal = Number(data.total) || 0
         this.quizTotalPage = Number(data.totalPage) || 0
+        return true
       } catch (e) {
         console.log(e, 'fetchQuizList error')
-        this.quizList = []
-        this.quizTotal = 0
-        this.quizTotalPage = 0
+        if (!options.preserveOnError) {
+          this.quizList = []
+          this.quizTotal = 0
+          this.quizTotalPage = 0
+        }
+        return false
       } finally {
         this.quizLoading = false
       }
@@ -2398,6 +2432,26 @@ created() {
     openQuizDetail(item) {
       this.currentQuizCourse = { ...item, classId: item.classId || this.quizClassIds[0] || '' }
       this.showQuizDetail = true
+    },
+    quizMenuKey(item) {
+      return `${item.classId || ''}-${item.examConfigId}`
+    },
+    canSupplementQuiz(item) {
+      const user = getUserInfo() || {}
+      const userId = user.userId || user.id
+      return this.isTeacher && !!userId && !!item.examConfigId && item.teacherId != null &&
+        String(item.teacherId) === String(userId)
+    },
+    openSupplementQuiz(item) {
+      this.supplementMenuId = ''
+      if (!this.canSupplementQuiz(item)) return
+      this.supplementQuiz = { ...item }
+    },
+    async onSupplementPublished(result) {
+      this.supplementQuiz = null
+      this.$message.success(`追加发布成功：新增 ${Number(result.addedCount) || 0} 人，跳过 ${Number(result.skippedCount) || 0} 人`)
+      const refreshed = await this.fetchQuizList({ preserveOnError: true, skipErrorMessage: true })
+      if (!refreshed) this.$message.warning('追加发布已成功，但课后测试列表刷新失败，请重新刷新列表')
     },
 
     // ── 工具方法 ─────────────────────────────────────────────────────────
@@ -3212,6 +3266,27 @@ border: 1px solid #DBEAFE;
   flex-direction: column;
   box-sizing: border-box;
 
+  &__header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+  &__header > .quiz-card__title { flex: 1; min-width: 0; margin-bottom: 0; }
+  &__more-box { flex-shrink: 0; }
+  &__more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-top: -5px;
+    margin-bottom: -5px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: #f8fafc;
+    cursor: pointer;
+    img { width: 32px; height: 32px; }
+    &:hover { background: #eff6ff; }
+    &:focus-visible { outline: 2px solid #2478ff; outline-offset: 2px; }
+  }
+
   &__title {
     font-size: 16px;
     font-weight: bold;
@@ -3416,6 +3491,7 @@ border-radius: 12px 12px 12px 12px;
     color: #0049ff;
   }
 }
+.quiz-card__menu-item { border: 0; background: transparent; text-align: left; font-family: inherit; }
 .mask-fade-enter-active {
   animation: maskFadeIn 0.35s ease;
 }

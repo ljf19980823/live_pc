@@ -18,7 +18,7 @@ export const checkTempStudentLiveRecord = (liveId) => post('/edu/sso/checkEnterL
 // 获取课后测验排行榜（支持按班级或全部班级查询）
 export const getQuizLeaderboard = (examConfigId, classId, params = {}) => get(
   classId
-    ? `/edu/after/quiz/leaderboard/${examConfigId}/${classId}`
+    ? `/edu/after/quiz/leaderboard/${examConfigId}`
     : `/edu/after/quiz/leaderboard/${examConfigId}`,
   params
 )
@@ -26,7 +26,7 @@ export const getQuizLeaderboard = (examConfigId, classId, params = {}) => get(
 // 获取当前登录学生在课后测排行榜范围内的统计和排名
 export const getQuizLeaderboardStatistics = (examConfigId, classId) => get(
   classId
-    ? `/edu/after/quiz/leaderboard/statistics/${examConfigId}/${classId}`
+    ? `/edu/after/quiz/leaderboard/statistics/${examConfigId}`
     : `/edu/after/quiz/leaderboard/statistics/${examConfigId}`
 )
 

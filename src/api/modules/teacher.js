@@ -168,6 +168,14 @@ export const updateCourseProgress = data => post('/edu/course/progress', data)
 // 获取教师课后测列表
 export const getAfterQuizTeacherList = (params, config = {}) => get('/edu/after/quiz/teacher/list', params, config)
 
+// 查询可追加发布的学生 / 批量追加发布（复用教师登录 Token）
+export const getAfterQuizSupplementStudents = (examConfigId, params, config = {}) => get(
+  `/edu/after/quiz/${encodeURIComponent(examConfigId)}/supplement/students`, params, config
+)
+export const supplementAfterQuizStudents = (examConfigId, data, config = {}) => post(
+  `/edu/after/quiz/${encodeURIComponent(examConfigId)}/supplement/students`, data, config
+)
+
 // 科目下拉选项（可按 classId 筛选）
 export const getSubjectOptions = params => get('/edu/subject/options', params)
 
@@ -206,7 +214,7 @@ export const getAfterQuizRecordDetail = recordId => get(`/edu/after/quiz/record/
 // 获取课后测学生做题排行榜（支持按班级或全部班级查询）
 export const getAfterQuizLeaderboard = (examConfigId, classId, params = {}) => get(
   classId
-    ? `/edu/after/quiz/leaderboard/${examConfigId}/${classId}`
+    ? `/edu/after/quiz/leaderboard/${examConfigId}`
     : `/edu/after/quiz/leaderboard/${examConfigId}`,
   params
 )
@@ -214,14 +222,14 @@ export const getAfterQuizLeaderboard = (examConfigId, classId, params = {}) => g
 // 获取课后测排行榜统计（排名统计由服务端按学生最佳提交计算）
 export const getAfterQuizLeaderboardStatistics = (examConfigId, classId) => get(
   classId
-    ? `/edu/after/quiz/leaderboard/statistics/${examConfigId}/${classId}`
+    ? `/edu/after/quiz/leaderboard/statistics/${examConfigId}`
     : `/edu/after/quiz/leaderboard/statistics/${examConfigId}`
 )
 
 // 获取课后测未提交学生列表（支持按班级或全部班级查询）
 export const getAfterQuizUnSubmitList = (examConfigId, classId, params = {}) => get(
   classId
-    ? `/edu/after/quiz/student/unSubmit/list/${examConfigId}/${classId}`
+    ? `/edu/after/quiz/student/unSubmit/list/${examConfigId}`
     : `/edu/after/quiz/student/unSubmit/list/${examConfigId}`,
   params
 )
