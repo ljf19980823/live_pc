@@ -39,7 +39,7 @@ export const logout = () => post('/edu/sso/logout')
 export const getSmsCode = data => post('/user/sms/code', data)
 
 // 获取当前用户信息
-export const getUserInfo = () => get('/edu/sso/info')
+export const getUserInfo = config => get('/edu/sso/info', {}, config)
 
 // 更新用户信息
 export const updateUserInfo = data => put('/user/info', data)

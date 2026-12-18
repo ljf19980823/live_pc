@@ -227,6 +227,7 @@ export default {
         this.setScreenSharing(data.active)
       } else if (data.type === 'CLASSROOM_EXIT') {
         this.setScreenSharing(false)
+        this.$emit('classroom-exit')
       } else if (data.type === 'CLASSROOM_READY') {
         this.clearLoadTimer()
         this.status = 'ready'

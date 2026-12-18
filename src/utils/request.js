@@ -117,8 +117,10 @@ service.interceptors.response.use(
     }
 
     if ([4011, '4011'].includes(res.code)) {
-      handleAccountInvalidated(businessMsgMap[4011])
-      return Promise.reject(new Error(res.message || res.msg || businessMsgMap[4011]))
+      if (!response.config?.skipAuthRedirect) handleAccountInvalidated(businessMsgMap[4011])
+      const error = new Error(res.message || res.msg || businessMsgMap[4011])
+      error.code = res.code
+      return Promise.reject(error)
     }
 
     if ([4012, 4013, '4012', '4013'].includes(res.code)) {
@@ -133,9 +135,11 @@ service.interceptors.response.use(
     }
 
     // Token 失效 / 未授权
-    if ([401, 403, 'UNAUTHORIZED'].includes(res.code)) {
-      handleUnauthorized()
-      return Promise.reject(new Error(res.message || '登录已过期，请重新登录'))
+    if ([401, 403, '401', '403', 'UNAUTHORIZED'].includes(res.code)) {
+      if (!response.config?.skipAuthRedirect) handleUnauthorized()
+      const error = new Error(res.message || '登录已过期，请重新登录')
+      error.code = res.code
+      return Promise.reject(error)
     }
 
     // 其他业务错误
@@ -173,9 +177,9 @@ service.interceptors.response.use(
     const message = msgMap[status] || error.message || '网络异常，请检查网络连接'
 
     if (status === 401) {
-      handleUnauthorized()
+      if (!error.config?.skipAuthRedirect) handleUnauthorized()
     } else if (status === 4011) {
-      handleAccountInvalidated(message)
+      if (!error.config?.skipAuthRedirect) handleAccountInvalidated(message)
     } else if (!error.config?.skipErrorMessage) {
       Message({ message, type: 'error', duration: 3000 })
     }

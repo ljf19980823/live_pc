@@ -4,8 +4,13 @@
       v-if="showLiveIframe"
       class="visitor-live-frame"
       :src="liveUrl"
-      @exit="showLiveIframe = false"
+      @exit="handleClassroomExit"
+      @classroom-exit="handleClassroomExit"
     />
+
+    <div v-else-if="restoringSession" class="visitor-login-shell" role="status">
+      <div class="visitor-login-card">正在恢复课堂…</div>
+    </div>
 
     <div v-else class="visitor-login-shell">
       <div class="visitor-login-card">
@@ -68,9 +73,11 @@
 
 <script>
 import { withClassroomAppVersion } from '@/utils/classroomUrl'
-import { visitorSendCode, visitorCaptchaRequired, visitorLogin } from '@/api'
+import { getUserInfo, visitorSendCode, visitorCaptchaRequired, visitorLogin } from '@/api'
 import LiveClassroomFrame from '@/components/LiveClassroomFrame/index.vue'
-import { setToken, setUserInfo } from '@/utils/auth'
+import { getToken, getUserInfo as getStoredUserInfo, setToken, setUserInfo } from '@/utils/auth'
+
+const InvalidSessionCodes = ['401', '403', '4011', 'UNAUTHORIZED']
 
 export default {
   name: 'VisitorLogin',
@@ -78,13 +85,14 @@ export default {
   data() {
     return {
       form: {
-        userName: '',
-        phone: '',
+        userName: 'CGT',
+        phone: '18060613960',
         code: ''
       },
       liveIdFromQuery: '',
       classroomIdFromQuery: '',
       fromExitFromQuery: '',
+      restoringSession: false,
       captchaRequired: null,
       captchaRequirementLoading: false,
       sendCodeLoading: false,
@@ -117,21 +125,78 @@ export default {
       return '获取验证码'
     }
   },
-  created() {
+  async created() {
     const liveParams = this.getLiveParamsFromUrl()
     this.fromExitFromQuery = liveParams.fromExit
     this.liveIdFromQuery = liveParams.liveId
     this.classroomIdFromQuery = liveParams.classroomId
-    this.loadCaptchaRequirement()
-    console.log(liveParams, '直播间参数')
-    if (!this.liveId) {
-    //   this.$message.warning('直播间参数缺失')
+    const entry = this.$route
+    if (this.isFromExit) {
+      this.clearVisitorSession()
+    } else if (await this.restoreVisitorSession()) {
+      return
     }
+    if (this.$route === entry) this.loadCaptchaRequirement()
   },
   beforeDestroy() {
     this.clearCountdownTimer()
   },
   methods: {
+    getMatchingVisitorSession() {
+      const token = getToken()
+      const session = getStoredUserInfo()
+      if (
+        token && session?.token === token && session.role === 'VISITOR' && session.userId &&
+        this.liveId && this.classroomId &&
+        session.liveId === this.liveId && session.classroomId === this.classroomId
+      ) {
+        return session
+      }
+      return null
+    },
+    async restoreVisitorSession() {
+      const session = this.getMatchingVisitorSession()
+      if (!session) return false
+
+      const entry = this.$route
+      this.restoringSession = true
+      try {
+        const response = await getUserInfo({ timeout: 8000, skipAuthRedirect: true, skipErrorMessage: true })
+        if (this.$route !== entry || this.getMatchingVisitorSession()?.token !== session.token) return false
+
+        const user = response.data || response
+        if (
+          user.role !== 'VISITOR' || String(user.userId || user.id) !== String(session.userId) ||
+          (user.liveId && user.liveId !== session.liveId) ||
+          (user.classroomId && user.classroomId !== session.classroomId)
+        ) {
+          this.clearVisitorSession(session.token)
+          return false
+        }
+
+        this.saveLoginData(session)
+        this.enterLiveRoom(session)
+        return true
+      } catch (error) {
+        const code = String(error.response?.status ?? error.code)
+        if (this.$route === entry && InvalidSessionCodes.includes(code)) this.clearVisitorSession(session.token)
+        return false
+      } finally {
+        this.restoringSession = false
+      }
+    },
+    clearVisitorSession(expectedToken) {
+      const session = this.getMatchingVisitorSession()
+      if (session && (!expectedToken || session.token === expectedToken)) {
+        this.$store.dispatch('user/resetToken')
+      }
+    },
+    handleClassroomExit() {
+      this.clearVisitorSession()
+      this.showLiveIframe = false
+      this.liveUrl = ''
+      this.loadCaptchaRequirement()
+    },
     async loadCaptchaRequirement() {
       if (!this.liveId) return
 
@@ -204,7 +269,7 @@ export default {
       }
     },
     async handleVisitorLogin() {
-      if (this.loginLoading || this.captchaRequirementLoading || !this.validatePhone()) return
+      if (this.restoringSession || this.loginLoading || this.captchaRequirementLoading || !this.validatePhone()) return
       if (!this.form.userName.trim()) {
         this.$message.warning('请输入姓名')
         return
@@ -227,6 +292,12 @@ export default {
 
         const res = await visitorLogin(loginParams)
         const data = res.data || {}
+        if (this.isFromExit) {
+          const query = { ...this.$route.query }
+          delete query.fromExit
+          await this.$router.replace({ query })
+          this.fromExitFromQuery = ''
+        }
         this.saveLoginData(data)
         this.enterLiveRoom(data)
         this.$message.success('登录成功')
@@ -264,17 +335,21 @@ export default {
       this.$store.commit('user/SET_ROLE', data.role || '')
     },
     enterLiveRoom(data) {
-
-      const roleNumber =  0
-   
-
-      // let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
-      let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
+      let liveBaseUrl = 'https://test.live.fjlsjy123.com/auikits/'
       if (process.env.NODE_ENV === 'development') {
         liveBaseUrl = 'http://localhost:8000'
       }
-      this.liveUrl = withClassroomAppVersion(`${liveBaseUrl}?role=${roleNumber}&liverole=3&userid=${data.userId}&username=${data.realName || data.userName || this.form.userName.trim()}&liveid=${this.liveId}&classroomId=${this.classroomId || ''}&_t=${Date.now()}&token=${data.token}`)
-      console.log(this.liveUrl,'地址')
+      const params = new URLSearchParams({
+        role: '0',
+        liverole: '3',
+        userid: data.userId,
+        username: data.realName || data.userName || this.form.userName.trim(),
+        liveid: this.liveId,
+        classroomId: this.classroomId,
+        _t: Date.now().toString(),
+        token: data.token
+      })
+      this.liveUrl = withClassroomAppVersion(`${liveBaseUrl}?${params}`)
       this.showLiveIframe = true
     }
   }
