@@ -58,7 +58,7 @@
  */
 
 /** ONLYOFFICE 文档服务器 API 地址 */
-const ONLYOFFICE_API_URL = 'https://live.fjlsjy123.com/onlyoffice/web-apps/apps/api/documents/api.js'
+const ONLYOFFICE_API_URL = 'http://120.26.253.133:18106/web-apps/apps/api/documents/api.js'
 
 /**
  * 从路径中提取扩展名（去掉 query/hash）
@@ -193,14 +193,17 @@ export default {
   },
 
   watch: {
-    visible(val) {
-      if (val) {
-        this.isCollected = Number(this.collectParams.collectCount || 0) === 1
-        this.$nextTick(() => {
-          this.initEditor()
-        })
-      } else {
-        this.destroyEditor()
+    visible: {
+      immediate: true,
+      handler(val) {
+        if (val) {
+          this.isCollected = Number(this.collectParams.collectCount || 0) === 1
+          this.$nextTick(() => {
+            this.initEditor()
+          })
+        } else {
+          this.destroyEditor()
+        }
       }
     }
   },

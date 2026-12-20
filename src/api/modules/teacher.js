@@ -76,8 +76,8 @@ export const createLiveClass = params => post('/edu/live/create', params)
 
 // 创建阿里云互动课堂（固定域名）
 export const createAliyunClass = params =>
-  // axios.post('https://live.fjlsjy123.com/auikits/api/v2/class/create', params, {
-  axios.post('https://live.fjlsjy123.com/auikits/api/v2/class/create', params, {
+  // axios.post('https://test.live.fjlsjy123.com/auikits/api/v2/class/create', params, {
+  axios.post('https://test.live.fjlsjy123.com/auikits/api/v2/class/create', params, {
     headers: {
       'Content-Type': 'application/json;charset=utf-8',
       'Authorization': `Bearer ${getToken()}`
@@ -147,6 +147,9 @@ export const updatePassword = data => post('/edu/sso/updatePassword', data, { sk
 
 // 获取协议内容（type: user_agreement 用户协议 | privacy_policy 隐私协议）
 export const getAgreement = type => get('/edu/recentView/getConfig', { type })
+
+// 获取文件预览方式配置
+export const getFilePreviewConfig = type => get('/edu/recentView/getConfig', { type }, { skipAuthorization: true })
 
 // 发送验证码（type: 3 修改手机号）
 export const sendCode = data => post('/edu/sso/sendCode', data)

@@ -1002,7 +1002,7 @@ import { getResourceTypeIcon, refreshCourseResource } from '@/utils/resource'
 import { getAgreement } from '@/api/modules/teacher'
 import { checkTempStudentLiveRecord } from '@/api/modules/student'
 import { getClassList, getClassDetail, getClassCourses, toggleClassTop, setClassAlias, updateClass, deleteClass, getCourseDetail, joinClass, updateRecentStudy, updateCourseProgress, getAfterQuizList, collectToggle, getSubjectOptions, getAfterQuizOptions, getTeacherOptions, addBusinessView } from '@/api'
-import FilePreview from '@/components/FilePreview/index.vue'
+import FilePreview from '@/components/FilePreview/PreviewSelector.vue'
 import VideoPlayer from '@/components/VideoPlayer/index.vue'
 import ExamPage from './ExamPage.vue'
 import ExamRecordPage from './ExamRecordPage.vue'
@@ -2309,8 +2309,8 @@ export default {
         } catch (_) {}
       }
 
-      // let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
-      let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
+      // let liveBaseUrl = 'https://test.live.fjlsjy123.com/auikits/'
+      let liveBaseUrl = 'https://test.live.fjlsjy123.com/auikits/'
       if (process.env.NODE_ENV === 'development') {
         liveBaseUrl = 'http://localhost:8000'
       }

@@ -385,7 +385,7 @@ import { getAllCourseList, getRecentCourseList } from '@/api/modules/student'
 import { getCourseDetail, updateRecentStudy, updateCourseProgress, collectToggle, addBusinessView } from '@/api'
 import VideoPlayer from '@/components/VideoPlayer/index.vue'
 import HistoryVideoPlayer from '@/components/HistoryVideoPlayer/index.vue'
-import FilePreview from '@/components/FilePreview/index.vue'
+import FilePreview from '@/components/FilePreview/PreviewSelector.vue'
 import { getToken, getUserInfo } from '@/utils/auth'
 import { formatDuration } from '@/utils'
 const COVER_GRADIENTS = [
@@ -733,8 +733,8 @@ export default {
           }
         } catch (_) {}
       }
-      // let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
-      let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
+      // let liveBaseUrl = 'https://test.live.fjlsjy123.com/auikits/'
+      let liveBaseUrl = 'https://test.live.fjlsjy123.com/auikits/'
       if (process.env.NODE_ENV === 'development') liveBaseUrl = 'http://localhost:8000'
       this.liveUrl = withClassroomAppVersion(`${liveBaseUrl}?role=${roleNumber}&liverole=${roleNumber}&userid=${userId}&username=${realName}&liveid=${liveId}&classroomId=${item.liveLessonId || ''}&_t=${Date.now()}&token=${token}`)
       this.showLiveIframe = true

@@ -164,7 +164,7 @@
 </template>
 
 <script>
-import FilePreview from '@/components/FilePreview/index.vue'
+import FilePreview from '@/components/FilePreview/PreviewSelector.vue'
 import VideoPlayer from '@/components/VideoPlayer/index.vue'
 import { getUserInfo } from '@/utils/auth'
 import { getFileExtension, getResourceExtension, getResourceTypeIcon, getResourceAssociation, normalizeResourceProgress, isResourceUrlExpiring } from '@/utils/resource'

@@ -247,7 +247,7 @@ import { getTeacherNoticeList, getCarouselList, getLatestLive } from '@/api'
 import { formatDate } from '@/utils'
 import { getToken, getUserInfo } from '@/utils/auth'
 import { checkTempStudentLiveRecord, getRecentViewList, addBusinessView } from '@/api/modules/student'
-import FilePreview from '@/components/FilePreview/index.vue'
+import FilePreview from '@/components/FilePreview/PreviewSelector.vue'
 import { refreshRecentResource } from '@/utils/resource'
 
 export default {
@@ -878,8 +878,8 @@ export default {
         }
       } catch (_) {}
 
-      // let liveBaseUrl = window.LIVEBASE || 'https://live.fjlsjy123.com/auikits/'
-      let liveBaseUrl = window.LIVEBASE || 'https://live.fjlsjy123.com/auikits/'
+      // let liveBaseUrl = window.LIVEBASE || 'https://test.live.fjlsjy123.com/auikits/'
+      let liveBaseUrl = window.LIVEBASE || 'https://test.live.fjlsjy123.com/auikits/'
       if (process.env.NODE_ENV === 'development') {
         liveBaseUrl = 'http://localhost:8000'
       }

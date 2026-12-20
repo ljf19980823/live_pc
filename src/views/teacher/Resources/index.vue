@@ -411,7 +411,7 @@
 <script>
 import DialogCustome from '@/components/DialogCustome/index.vue'
 import VideoPlayer from '@/components/VideoPlayer/index.vue'
-import FilePreview from '@/components/FilePreview/index.vue'
+import FilePreview from '@/components/FilePreview/PreviewSelector.vue'
 import { getBusinessFileList, uploadBusinessFile, renameBusinessFile, deleteBusinessFile, getTeachingGroupList } from '@/api/modules/teacher'
 import { getUserInfo } from '@/utils/auth'
 import { isResourceUrlExpiring } from '@/utils/resource'

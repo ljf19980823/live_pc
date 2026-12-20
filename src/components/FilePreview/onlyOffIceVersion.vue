@@ -89,6 +89,13 @@ const SUPPORTED_TYPES = {
   pptx: { documentType: 'slide', fileType: 'pptx' }
 }
 
+function getFileExtension(source) {
+  const cleanSource = String(source || '').split(/[?#]/)[0]
+  const fileName = cleanSource.split('/').pop() || ''
+  const match = fileName.match(/\.([^.]+)$/)
+  return match ? match[1].toLowerCase() : ''
+}
+
 /**
  * 以下三个变量用于确保 ONLYOFFICE API 脚本在整个应用生命周期内只加载一次。
  * scriptLoaded   — 脚本是否已加载完毕
@@ -214,7 +221,7 @@ export default {
   computed: {
     isPreviewPresentation() {
       if (!this.file || !this.file.path) return false
-      const ext = this.file.path.split('.').pop().toLowerCase()
+      const ext = getFileExtension(this.file.path) || getFileExtension(this.file.name)
       return ext === 'ppt' || ext === 'pptx'
     }
   },
@@ -225,14 +232,17 @@ export default {
      *   true  → 等待 DOM 更新后初始化编辑器
      *   false → 立即销毁编辑器，释放 iframe 资源
      */
-    visible(val) {
-      if (val) {
-        this.isCollected = Number(this.collectParams.collectCount || 0) === 1
-        this.$nextTick(() => {
-          this.initEditor()
-        })
-      } else {
-        this.destroyEditor()
+    visible: {
+      immediate: true,
+      handler(val) {
+        if (val) {
+          this.isCollected = Number(this.collectParams.collectCount || 0) === 1
+          this.$nextTick(() => {
+            this.initEditor()
+          })
+        } else {
+          this.destroyEditor()
+        }
       }
     }
   },
@@ -244,8 +254,10 @@ export default {
      */
     getFileInfo() {
       if (!this.file || !this.file.path) return null
-      const name = this.file.name || ''
-      const ext = this.file.path.split('.').pop().toLowerCase()
+      console.log(this.file,'文件信息')
+      const pathName = String(this.file.path).split(/[?#]/)[0].split('/').pop() || ''
+      const name = this.file.name || pathName
+      const ext = getFileExtension(pathName) || getFileExtension(name)
       const typeInfo = SUPPORTED_TYPES[ext]
       console.log(typeInfo,'文件类型')
       if (!typeInfo) return null

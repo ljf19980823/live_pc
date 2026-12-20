@@ -294,7 +294,7 @@
 
 <script>
 import { getTeacherNoticeList, getNoticeReceivers, createNotice, removeNotice } from '@/api/modules/teacher'
-import FilePreview from '@/components/FilePreview/index.vue'
+import FilePreview from '@/components/FilePreview/PreviewSelector.vue'
 
 export default {
   name: 'Message',

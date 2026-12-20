@@ -938,7 +938,7 @@
 <script>
 import { withClassroomAppVersion } from '@/utils/classroomUrl'
 import { getClassList, getClassDetail, getClassStudents, getClassCourses, searchStudents, toggleClassTop, setClassAlias, createClass, updateClass, deleteClass, getCourseDetail, resetStudentPassword, removeClassStudent, getAfterQuizTeacherList, getSubjectOptions, getAfterQuizOptions, getTeacherOptions } from '@/api'
-import FilePreview from '@/components/FilePreview/index.vue'
+import FilePreview from '@/components/FilePreview/PreviewSelector.vue'
 import VideoPlayer from '@/components/VideoPlayer/index.vue'
 import AfterClassTestDetail from './AfterClassTestDetail.vue'
 import { getToken, getUserInfo } from '@/utils/auth'
@@ -1992,8 +1992,8 @@ export default {
       const token = getToken()
       const liveId = item.liveId
       const roleNumber = role === 'STUDENT' ? 0 : 1
-      // let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
-      let liveBaseUrl = 'https://live.fjlsjy123.com/auikits/'
+      // let liveBaseUrl = 'https://test.live.fjlsjy123.com/auikits/'
+      let liveBaseUrl = 'https://test.live.fjlsjy123.com/auikits/'
       if (process.env.NODE_ENV === 'development') {
         liveBaseUrl = 'http://localhost:8000'
       }
