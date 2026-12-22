@@ -179,6 +179,14 @@ export const supplementAfterQuizStudents = (examConfigId, data, config = {}) => 
   `/edu/after/quiz/${encodeURIComponent(examConfigId)}/supplement/students`, data, config
 )
 
+// 按班级补录：学生去重和补发由后端处理，已关联班级仍可再次补录。
+export const getAfterQuizSupplementClasses = (examConfigId, params, config = {}) => get(
+  `/edu/after/quiz/${encodeURIComponent(examConfigId)}/supplement/classes`, params, config
+)
+export const supplementAfterQuizClasses = (examConfigId, data, config = {}) => post(
+  `/edu/after/quiz/${encodeURIComponent(examConfigId)}/supplement/classes`, data, config
+)
+
 // 科目下拉选项（可按 classId 筛选）
 export const getSubjectOptions = params => get('/edu/subject/options', params)
 

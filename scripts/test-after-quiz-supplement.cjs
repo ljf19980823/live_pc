@@ -53,6 +53,14 @@ function harness(api = {}, globals = {}) {
       supplementAfterQuizStudents: async (...args) => {
         calls.push(['post', ...args])
         return api.post ? api.post(...args) : { data: { addedCount: 2, skippedCount: 1 } }
+      },
+      getAfterQuizSupplementClasses: async (...args) => {
+        calls.push(['getClasses', ...args])
+        return api.getClasses ? api.getClasses(...args) : { data: { list: [], total: 0 } }
+      },
+      supplementAfterQuizClasses: async (...args) => {
+        calls.push(['postClasses', ...args])
+        return api.postClasses ? api.postClasses(...args) : { data: { addedClassCount: 1, skippedClassCount: 1, addedStudentCount: 47, skippedStudentCount: 38 } }
       }
     }
   }, globals).default
@@ -75,9 +83,13 @@ test('API wrappers use the configuration ID, JSON payload and shared request con
   })
   api.getAfterQuizSupplementStudents('config/1', { issued: 'false' }, { skipErrorMessage: true })
   api.supplementAfterQuizStudents('config/1', { studentIds: ['s1'] })
+  api.getAfterQuizSupplementClasses('config/1', { keyword: '数学', pageNum: 2, pageSize: 50 }, { skipErrorMessage: true })
+  api.supplementAfterQuizClasses('config/1', { classIds: ['c1'] })
   assert.deepEqual(plain(calls), [
     ['get', '/edu/after/quiz/config%2F1/supplement/students', { issued: 'false' }, { skipErrorMessage: true }],
-    ['post', '/edu/after/quiz/config%2F1/supplement/students', { studentIds: ['s1'] }, {}]
+    ['post', '/edu/after/quiz/config%2F1/supplement/students', { studentIds: ['s1'] }, {}],
+    ['get', '/edu/after/quiz/config%2F1/supplement/classes', { keyword: '数学', pageNum: 2, pageSize: 50 }, { skipErrorMessage: true }],
+    ['post', '/edu/after/quiz/config%2F1/supplement/classes', { classIds: ['c1'] }, {}]
   ])
 })
 
@@ -325,4 +337,205 @@ test('successful submission refreshes the current list filters/page; refresh fai
   assert(messages[0][1].includes('新增 2 人，跳过 1 人'))
   assert.equal(messages[1][0], 'warning')
   assert(messages[1][1].includes('列表刷新失败'))
+})
+
+const classRow = (id, fields = {}) => ({ classId: String(id), className: '数学班' + id, linked: true, studentCount: 40, issuedStudentCount: 38, unissuedStudentCount: 2, ...fields })
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+test('class queries only send class search and pagination parameters, independent of student filters', async () => {
+  const { instance: c, calls } = harness()
+  await c.loadClasses()
+  assert.deepEqual(plain(calls[0]), ['getClasses', 'quiz-1', { pageNum: 1, pageSize: 20 }, { skipErrorMessage: true }])
+  Object.assign(c, { classKeyword: ' 数学 ', classPageNum: 3, classPageSize: 100, keyword: '张三', classId: 'old-class', issued: 'all' })
+  await c.loadClasses()
+  assert.deepEqual(plain(calls[1][2]), { keyword: '数学', pageNum: 3, pageSize: 100 })
+})
+
+test('linked, fully-issued and empty classes remain selectable; class selection never counts students', async () => {
+  const { instance: c } = harness({ getClasses: async () => ({ data: { total: 3, list: [
+    classRow(1, { studentCount: 1200 }), classRow(1),
+    classRow(2, { unissuedStudentCount: 0 }), classRow(3, { linked: false, studentCount: 0, unissuedStudentCount: 0 }), null
+  ] } }) })
+  c.activeMode = 'classes'
+  await c.loadClasses()
+  assert.equal(c.classes.length, 3)
+  assert.equal(c.activeSelectableRows.length, 3)
+  c.toggleActivePage(true)
+  assert.deepEqual(plain(c.selectedClassIds), ['1', '2', '3'])
+  assert(c.allActivePageSelected)
+  await c.loadClasses()
+  assert.deepEqual(plain(c.selectedClassIds), ['1', '2', '3'], 'linked=true or zero pending must not remove selections')
+})
+
+test('mode switches lazily load classes and retain independent filters, pages and selections', async () => {
+  const { instance: c, calls } = harness()
+  Object.assign(c, { keyword: '张三', pageNum: 3, pageSize: 50, selectedStudentIds: ['s1'], classKeyword: '数学', selectedClassIds: ['c1'] })
+  c.switchMode('classes')
+  await tick()
+  assert.equal(calls[0][0], 'getClasses')
+  assert.equal(c.activeKeyword, '数学')
+  assert.deepEqual(plain(c.activeSelectedIds), ['c1'])
+  c.classPageNum = 2
+  c.classPageSize = 100
+  c.switchMode('students')
+  assert.equal(c.activeKeyword, '张三')
+  assert.equal(c.activePageNum, 3)
+  assert.equal(c.activePageSize, 50)
+  assert.deepEqual(plain(c.activeSelectedIds), ['s1'])
+  c.switchMode('classes')
+  assert.equal(calls.length, 1, 'loaded class state is retained')
+  assert.equal(c.activePageNum, 2)
+  assert.equal(c.activePageSize, 100)
+  c.clearActiveSelection()
+  assert.equal(c.selectedClassIds.length, 0)
+  assert.deepEqual(plain(c.selectedStudentIds), ['s1'])
+})
+
+test('class page selection, cross-page deselection and the 500-class limit work independently of students', () => {
+  const { instance: c, messages } = harness()
+  c.activeMode = 'classes'
+  c.selectedStudentIds = ['student-on-another-tab']
+  c.classes = [classRow('a'), classRow('b')]
+  c.toggleActiveRow(c.classes[0], true)
+  c.toggleActiveRow(c.classes[0], true)
+  c.toggleActivePage(true)
+  c.classes = [classRow('c')]
+  c.toggleActivePage(true)
+  c.toggleActivePage(false)
+  assert.deepEqual(plain(c.selectedClassIds), ['a', 'b'])
+  c.selectedClassIds = Array.from({ length: 500 }, (_, i) => String(i))
+  c.classes = [classRow(499), classRow(500)]
+  const input = { checked: true, indeterminate: false }
+  c.toggleActiveRow(c.classes[1], true, input)
+  assert.equal(input.checked, false)
+  c.toggleActivePage(true, input)
+  assert.equal(input.checked, false)
+  assert.equal(input.indeterminate, true)
+  assert.equal(c.selectedClassIds.length, 500)
+  assert.equal(messages.length, 2)
+  assert(messages.every(text => text.includes('500 个班级')))
+  assert.deepEqual(plain(c.selectedStudentIds), ['student-on-another-tab'])
+})
+
+test('class pagination supports every page size and retains class search/selection', async () => {
+  const { instance: c, calls } = harness()
+  Object.assign(c, { activeMode: 'classes', classKeyword: '数学', selectedClassIds: ['c1'] })
+  for (const size of [50, 100, 500, 20]) {
+    c.classPageNum = 4
+    c.changeActivePageSize(size)
+    await tick()
+    assert.deepEqual(plain(calls.at(-1)[2]), { keyword: '数学', pageNum: 1, pageSize: size })
+    assert.equal(c.activePageNum, 1)
+    assert.deepEqual(plain(c.selectedClassIds), ['c1'])
+  }
+  c.changeActivePage(2)
+  await tick()
+  assert.equal(calls.at(-1)[2].pageNum, 2)
+  assert.equal(c.pageNum, 1, 'student page is independent')
+})
+
+test('class search invalidates stale results during debounce, and responses cannot replace the student view', async () => {
+  const old = deferred(), latest = deferred()
+  let count = 0, scheduled
+  const { instance: c } = harness({ getClasses: () => count++ ? latest.promise : old.promise }, {
+    setTimeout: fn => { scheduled = fn; return 1 }, clearTimeout() {}
+  })
+  c.activeMode = 'classes'
+  c.classPageNum = 3
+  c.students = [student('student')]
+  c.selectedClassIds = ['saved']
+  const oldRequest = c.loadClasses()
+  c.onKeywordInput('新班级')
+  assert.equal(c.classPageNum, 1)
+  old.resolve({ data: { list: [classRow('old')], total: 1 } })
+  await oldRequest
+  assert.equal(c.classes.length, 0)
+  assert.equal(c.classLoading, true)
+  assert.equal(typeof scheduled, 'function')
+  const newRequest = c.loadClasses()
+  c.switchMode('students')
+  latest.resolve({ data: { list: [classRow('new')], total: 1 } })
+  await newRequest
+  assert.equal(c.activeRows[0].studentId, 'student')
+  assert.equal(c.classes[0].classId, 'new')
+  assert.deepEqual(plain(c.selectedClassIds), ['saved'])
+})
+
+test('class query failure preserves selection for retry; destroyed dialogs ignore pending class responses', async () => {
+  let fail = true
+  const pending = deferred()
+  const { instance: c, definition } = harness({ getClasses: async () => {
+    if (fail) throw new Error('offline')
+    return pending.promise
+  } })
+  c.activeMode = 'classes'
+  c.selectedClassIds = ['saved']
+  await c.loadClasses()
+  assert(c.classLoadError.includes('加载失败'))
+  assert.equal(c.activeLoading, false)
+  assert.deepEqual(plain(c.selectedClassIds), ['saved'])
+  fail = false
+  const request = c.reloadActiveList()
+  definition.beforeDestroy.call(c)
+  pending.resolve({ data: { list: [classRow('new')], total: 1 } })
+  await request
+  assert.equal(c.classes.length, 0)
+})
+
+test('class submission only posts distinct class IDs, blocks duplicate submits/mode switches and emits the mode', async () => {
+  const pending = deferred()
+  const { instance: c, calls, events } = harness({ postClasses: () => pending.promise })
+  c.activeMode = 'classes'
+  c.selectedStudentIds = ['not-posted']
+  await c.submit()
+  assert.equal(calls.length, 0, 'student selection must not enable class submission')
+  c.selectedClassIds = ['c1', 'c2', 'c1']
+  const request = c.submit()
+  await c.submit()
+  c.switchMode('students')
+  c.close()
+  c.clearActiveSelection()
+  assert.equal(c.activeMode, 'classes')
+  assert.equal(events.length, 0)
+  assert.deepEqual(plain(calls), [['postClasses', 'quiz-1', { classIds: ['c1', 'c2'] }, { skipErrorMessage: true }]])
+  pending.resolve({ data: { addedClassCount: 1, skippedClassCount: 1, addedStudentCount: 47, skippedStudentCount: 38 } })
+  await request
+  assert.deepEqual(plain(events), [['published', { addedClassCount: 1, skippedClassCount: 1, addedStudentCount: 47, skippedStudentCount: 38 }, 'classes']])
+})
+
+test('failed class submission retains selection and can be retried without touching student selections', async () => {
+  let fail = true
+  const { instance: c, events } = harness({ postClasses: async () => {
+    if (fail) throw new Error('offline')
+    return { data: { addedClassCount: 1, skippedClassCount: 0, addedStudentCount: 0, skippedStudentCount: 0 } }
+  } })
+  Object.assign(c, { activeMode: 'classes', selectedClassIds: ['empty-class'], selectedStudentIds: ['student'] })
+  await c.submit()
+  assert(c.submitError.includes('offline'))
+  assert.equal(c.submitting, false)
+  assert.deepEqual(plain(c.selectedClassIds), ['empty-class'])
+  fail = false
+  await c.submit()
+  assert.equal(events[0][2], 'classes')
+  assert.deepEqual(plain(c.selectedStudentIds), ['student'])
+  assert.equal(harness().instance.selectedClassIds.length, 0)
+})
+
+test('parent shows all four class counts and refreshes even when only class associations were added', async () => {
+  for (const counts of [
+    { addedClassCount: 1, skippedClassCount: 1, addedStudentCount: 47, skippedStudentCount: 38 },
+    { addedClassCount: 1, skippedClassCount: 0, addedStudentCount: 0, skippedStudentCount: 0 },
+    { addedClassCount: 0, skippedClassCount: 2, addedStudentCount: 0, skippedStudentCount: 85 }
+  ]) {
+    let refreshed = 0
+    const { instance: c, messages } = onlineHarness(undefined, { getAfterQuizTeacherList: async () => { refreshed++; return { data: { list: [], total: 0 } } } })
+    await c.onSupplementPublished(counts, 'classes')
+    assert.equal(c.supplementQuiz, null)
+    assert.equal(refreshed, 1)
+    const message = messages[0][1]
+    assert(message.includes(`新增关联 ${counts.addedClassCount} 个班级`))
+    assert(message.includes(`新增发放 ${counts.addedStudentCount} 名学生`))
+    assert(message.includes(`跳过 ${counts.skippedClassCount} 个已关联或重复班级、${counts.skippedStudentCount} 名已发放学生`))
+    assert.equal(message.includes('本次无需新增发放学生'), !counts.addedClassCount && !counts.addedStudentCount)
+  }
 })

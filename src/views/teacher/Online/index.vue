@@ -2447,9 +2447,18 @@ created() {
       if (!this.canSupplementQuiz(item)) return
       this.supplementQuiz = { ...item }
     },
-    async onSupplementPublished(result) {
+    async onSupplementPublished(result, mode = 'students') {
       this.supplementQuiz = null
-      this.$message.success(`追加发布成功：新增 ${Number(result.addedCount) || 0} 人，跳过 ${Number(result.skippedCount) || 0} 人`)
+      if (mode === 'classes') {
+        const addedClasses = Number(result.addedClassCount) || 0
+        const addedStudents = Number(result.addedStudentCount) || 0
+        const skippedClasses = Number(result.skippedClassCount) || 0
+        const skippedStudents = Number(result.skippedStudentCount) || 0
+        const prefix = !addedClasses && !addedStudents ? '补录完成，本次无需新增发放学生' : '补录成功'
+        this.$message.success(`${prefix}：新增关联 ${addedClasses} 个班级，新增发放 ${addedStudents} 名学生；跳过 ${skippedClasses} 个已关联或重复班级、${skippedStudents} 名已发放学生`)
+      } else {
+        this.$message.success(`追加发布成功：新增 ${Number(result.addedCount) || 0} 人，跳过 ${Number(result.skippedCount) || 0} 人`)
+      }
       const refreshed = await this.fetchQuizList({ preserveOnError: true, skipErrorMessage: true })
       if (!refreshed) this.$message.warning('追加发布已成功，但课后测试列表刷新失败，请重新刷新列表')
     },
