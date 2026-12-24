@@ -627,6 +627,8 @@ export default {
         this.filePreviewData = {
           name: item.title || '',
           path: url,
+          sourceType: 'RESOURCE',
+          fileId: nodeType === '7' ? String(item.contentId ?? '') : '',
           urlExpireAt: item.urlExpireAt,
           refreshSource: () => refreshRecentResource(item, {
             pageNum: this.recentViewPageNum,

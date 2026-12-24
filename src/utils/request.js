@@ -150,7 +150,7 @@ service.interceptors.response.use(
         duration: 3000
       })
     }
-    return Promise.reject(new Error(res.message || res.msg || 'Error'))
+    return Promise.reject(Object.assign(new Error(res.message || res.msg || 'Error'), { code: res.code }))
   },
   error => {
     if (axios.isCancel(error)) {

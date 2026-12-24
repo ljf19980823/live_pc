@@ -1833,6 +1833,8 @@ export default {
         this.filePreviewData = {
           name: item.title || '',
           path: url,
+          sourceType: 'RESOURCE',
+          fileId: item.resourceId,
           urlExpireAt: item.urlExpireAt,
           refreshSource: () => refreshCourseResource(item, refreshParams)
         }
@@ -2041,6 +2043,7 @@ export default {
         const files = Array.isArray(resource.fileList) ? resource.fileList : []
         return files.filter(file => file && typeof file === 'object').map((file, fileIndex) => ({
           id: child.id || child.lessonId || '',
+          resourceId: file === files[0] ? String(resource.id ?? '') : '',
           coursewareKey: `${child.id || childIndex}-${fileIndex}`,
           nodeType: String(child.type || ''),
           title: file.fileName || child.name || resource.name || '未命名课件',
@@ -2133,6 +2136,7 @@ export default {
         return {
           id: node.id || node.lessonId||  '',
           type: 'resource',
+          resourceId: String(node.resource?.id ?? ''),
           nodeType: node.type,
           title: node.name || res.name || res.fileName || '',
           size: sizeStr,

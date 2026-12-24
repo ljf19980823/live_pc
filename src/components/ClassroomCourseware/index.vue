@@ -514,6 +514,8 @@ export default {
       }
       this.previewFile = {
         id: item.id || item.resourceId || '',
+        sourceType: 'RESOURCE',
+        fileId: String(item.id ?? ''),
         courseId: item.courseId || '',
         name: this.resourceFilename(item),
         path,

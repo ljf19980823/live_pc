@@ -25,7 +25,8 @@
         </div>
       </div>
       <div class="file-preview-body">
-        <div v-if="loadError" class="file-preview-error">
+        <AliyunImmPreview v-if="useAliyunImm" :file="file" @close="handleClose" />
+        <div v-else-if="loadError" class="file-preview-error">
           <div class="file-preview-error-text">{{ loadErrorMessage }}</div>
           <!-- <div class="file-preview-error-btn" @click="handleDownload">点击下载查看</div> -->
         </div>
@@ -78,9 +79,11 @@ import { getUserInfo } from '@/utils/auth'
 import { collectToggle } from '@/api'
 import { getFilePreviewUrl } from '@/api/filePreview'
 import { isResourceUrlExpiring } from '@/utils/resource'
+import AliyunImmPreview from './AliyunImmPreview.vue'
 
 export default {
   name: 'FilePreview',
+  components: { AliyunImmPreview },
 
   props: {
     /**
@@ -110,6 +113,7 @@ export default {
       type: Function,
       default: null
     },
+    useAliyunImm: { type: Boolean, default: false },
 
     /**
      * 原有下载开关：1 允许，2 不允许；预览页内部权限由服务端链接控制
@@ -168,7 +172,7 @@ export default {
       handler(val) {
         if (val) {
           this.isCollected = Number(this.collectParams.collectCount || 0) === 1
-          this.initPreview()
+          if (!this.useAliyunImm) this.initPreview()
         } else {
           this.destroyPreview()
         }
@@ -177,7 +181,7 @@ export default {
     file: {
       deep: true,
       handler() {
-        if (this.visible) this.initPreview()
+        if (this.visible && !this.useAliyunImm) this.initPreview()
       }
     }
   },

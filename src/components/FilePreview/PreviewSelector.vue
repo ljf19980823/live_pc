@@ -2,6 +2,8 @@
   <component
     v-if="visible && previewComponent"
     :is="previewComponent"
+    :key="useAliyunImm ? 'aliyun_imm' : 'legacy'"
+    v-bind="useAliyunImm ? { useAliyunImm: true } : {}"
     :visible="visible"
     :file="file"
     :refresh-source="refreshSource"
@@ -16,6 +18,7 @@
 
 <script>
 import { getFilePreviewConfig } from '@/api'
+import { getToken, getUserInfo } from '@/utils/auth'
 import YozoFilePreview from './index.vue'
 import OnlyOfficeFilePreview from './onlyOffIceVersion.vue'
 
@@ -34,8 +37,22 @@ export default {
 
   data() {
     return {
-      previewComponent: null,
+      previewMode: null,
       configRequestId: 0
+    }
+  },
+
+  computed: {
+    previewComponent() {
+      if (this.previewMode === null) return null
+      return this.previewMode === 'onlyoffice' ? OnlyOfficeFilePreview : YozoFilePreview
+    },
+    useAliyunImm() {
+      if (this.previewMode !== 'aliyun_imm' || !this.file) return false
+      const role = this.$store.getters['user/role'] || getUserInfo()?.role
+      const { sourceType, fileId } = this.file
+      return role !== 'VISITOR' && Boolean(getToken()) &&
+        ['RESOURCE', 'BUSINESS_FILE'].includes(sourceType) && typeof fileId === 'string' && Boolean(fileId.trim())
     }
   },
 
@@ -46,7 +63,7 @@ export default {
         if (value) this.loadPreviewConfig()
         else {
           this.configRequestId += 1
-          this.previewComponent = null
+          this.previewMode = null
         }
       }
     },
@@ -58,21 +75,18 @@ export default {
   methods: {
     async loadPreviewConfig() {
       const requestId = ++this.configRequestId
-      this.previewComponent = null
+      this.previewMode = null
 
       try {
         const res = await getFilePreviewConfig(this.configType)
         if (requestId !== this.configRequestId || !this.visible) return
 
         const config = Array.isArray(res && res.data) ? res.data[0] : res && res.data
-        console.log('File preview config response:', config)
-        const mode = String(config && config.moduleValue || '').trim().toLowerCase()
-        this.previewComponent = mode == 'onlyoffice' ? OnlyOfficeFilePreview : YozoFilePreview
-        console.log('File preview config loaded:', mode, this.previewComponent)
+        this.previewMode = String(config?.moduleValue || '').trim().toLowerCase()
       } catch (error) {
         if (requestId === this.configRequestId && this.visible) {
           // Preserve the existing preview path if config lookup is temporarily unavailable.
-          this.previewComponent = YozoFilePreview
+          this.previewMode = 'yozo'
         }
       }
     }

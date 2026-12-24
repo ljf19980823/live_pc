@@ -443,6 +443,8 @@ test('preview uses fileUrl and routes documents, images, videos, audio, and unsu
     assert.equal(page.previewFile.path, fileUrl)
     assert.equal(page.previewFile.extension, extension)
     assert.equal(page.previewFile.name, '课件.' + extension)
+    assert.equal(page.previewFile.sourceType, 'RESOURCE')
+    assert.equal(page.previewFile.fileId, 'r1')
     page.closePreview()
     assert.equal(page.previewFile, null)
   }
@@ -762,8 +764,133 @@ test('playback entrances distinguish history record IDs from livebroadcast IDs',
   }
 })
 
+test('IMM is selected only for a signed-in user and a file with a business ID', async () => {
+  const yozo = {}
+  const onlyOffice = {}
+  let moduleValue = ' Aliyun_IMM '
+  let token = 'portal-token'
+  const { default: definition } = loadModule('src/components/FilePreview/PreviewSelector.vue', {
+    '@/api': { getFilePreviewConfig: async () => ({ data: [{ moduleValue }] }) },
+    '@/utils/auth': { getToken: () => token, getUserInfo: () => null },
+    './index.vue': yozo,
+    './onlyOffIceVersion.vue': onlyOffice
+  })
+  const getters = { 'user/role': 'STUDENT' }
+  const file = { sourceType: 'RESOURCE', fileId: '900719925474099311' }
+  const page = componentInstance(definition, { visible: true, file }, { $store: { getters } })
+  await page.loadPreviewConfig()
+  assert.equal(page.useAliyunImm, true)
+  page.file = { name: '通知.pdf', path: 'https://files.test/notice.pdf' }
+  assert.equal(page.useAliyunImm, false)
+  assert.equal(page.previewComponent, yozo)
+  page.file = file
+  getters['user/role'] = 'VISITOR'
+  assert.equal(page.useAliyunImm, false)
+  getters['user/role'] = 'TEACHER'
+  token = ''
+  assert.equal(page.useAliyunImm, false)
+  token = 'portal-token'
+  moduleValue = 'onlyoffice'
+  await page.loadPreviewConfig()
+  assert.equal(page.useAliyunImm, false)
+  assert.equal(page.previewComponent, onlyOffice)
+})
+
+function immHarness(post) {
+  const api = loadModule('src/api/filePreview.js', { axios: {}, '@/utils/request': { post } })
+  const instances = []
+  let scriptLoads = 0
+  const { default: definition } = loadModule('src/components/FilePreview/AliyunImmPreview.vue', {
+    '@/api/filePreview': api,
+    '@/utils/auth': { getToken: () => 'portal-token' }
+  }, {
+    AbortController,
+    clearTimeout,
+    document: {
+      createElement: () => ({}),
+      head: { appendChild(script) { scriptLoads++; script.onload() } }
+    },
+    window: { aliyun: { config(options) {
+      const instance = {
+        options,
+        events: {},
+        on(name, handler) { this.events[name] = handler },
+        setToken(token) { this.token = token },
+        destroy() { this.destroyed = true }
+      }
+      instances.push(instance)
+      return instance
+    } } }
+  })
+  const file = { sourceType: 'BUSINESS_FILE', fileId: '900719925474099312', path: 'https://files.test/original.pdf' }
+  const page = componentInstance(definition, { file }, {
+    $store: { getters: { 'user/token': 'portal-token' } }, $refs: { mount: {} }, $emit() {}
+  })
+  return { page, instances, scriptLoads: () => scriptLoads }
+}
+
+const immCredentials = {
+  data: { webofficeUrl: 'https://office.example.test/preview', accessToken: 'office-token', refreshAfterMs: 123456 }
+}
+
+test('IMM preserves string IDs, coalesces renewal, and can reopen after an expired session', async () => {
+  const calls = []
+  let renewal = deferred()
+  const { page, instances, scriptLoads } = immHarness((url, body, config) => {
+    calls.push({ url, body, config })
+    return url.endsWith('/refreshToken') ? renewal.promise : Promise.resolve(immCredentials)
+  })
+  await page.openPreview()
+  const [instance] = instances
+  assert.deepEqual(plain(instance.token), { token: 'office-token', timeout: 123456 })
+  instance.events.fileOpen({ success: true })
+  assert.equal(page.loading, false)
+  const refresh = instance.options.refreshToken()
+  assert.equal(instance.options.refreshToken(), refresh)
+  renewal.resolve({ data: { accessToken: 'renewed-token', refreshAfterMs: 321000 } })
+  assert.deepEqual(plain(await refresh), { token: 'renewed-token', timeout: 321000 })
+  assert.equal(instances.length, 1)
+  renewal = deferred()
+  const expired = instance.options.refreshToken()
+  renewal.reject(Object.assign(new Error('Session expired'), { code: 46104 }))
+  await assert.rejects(expired)
+  assert.equal(page.previewError.retry, true)
+  assert.equal(instance.destroyed, true)
+  await assert.rejects(instance.options.refreshToken())
+  await page.openPreview()
+  assert.equal(scriptLoads(), 1)
+  assert.equal(instances.length, 2)
+  assert.deepEqual(calls.map(({ url }) => url), [
+    '/imm/weboffice/token', '/imm/weboffice/refreshToken', '/imm/weboffice/refreshToken', '/imm/weboffice/token'
+  ])
+  for (const { body } of calls) {
+    assert.deepEqual(plain(body), { sourceType: 'BUSINESS_FILE', fileId: '900719925474099312' })
+  }
+  page.closePreview()
+})
+
+test('IMM ignores credentials from a closed preview and keeps access denials in the selected engine', async () => {
+  const first = deferred()
+  const calls = []
+  const { page, instances } = immHarness((url, body, config) => {
+    calls.push(config)
+    return calls.length === 1 ? first.promise : Promise.reject({ code: '46102' })
+  })
+  const pending = page.openPreview()
+  await tick()
+  page.closePreview()
+  assert.equal(calls[0].signal.aborted, true)
+  page.file = { sourceType: 'RESOURCE', fileId: '456' }
+  await page.openPreview()
+  first.resolve(immCredentials)
+  await pending
+  assert.equal(instances.length, 0)
+  assert.deepEqual(plain(page.previewError), { message: '文件不存在或无权预览' })
+})
+
 test('courseware and host templates compile with the existing Vue compiler', () => {
   for (const filename of [coursewarePath, 'src/components/AIListening/index.vue', 'src/components/FilePreview/index.vue',
+    'src/components/FilePreview/PreviewSelector.vue', 'src/components/FilePreview/AliyunImmPreview.vue',
     'src/layouts/DefaultLayout.vue', 'src/views/teacher/Online/index.vue', 'src/views/Student/Online/index.vue']) {
     const { template } = compiler.parseComponent(fs.readFileSync(path.join(root, filename), 'utf8'))
     const compiled = compiler.compileTemplate({ source: template.content, filename })

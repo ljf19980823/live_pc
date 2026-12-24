@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { post } from '@/utils/request'
 
 const FILE_PREVIEW_API_URL = 'https://www.fjlsjy123.com/upgrade/file/fileView'
 
@@ -31,4 +32,12 @@ export async function getFilePreviewUrl({ downloadUrl, fileName }, { signal } = 
 
   // 链接包含服务端签名，直接使用返回值，避免修改参数使签名失效。
   return previewUrl
+}
+
+export function getImmWebOfficeToken(file, signal) {
+  return post('/imm/weboffice/token', file, { signal, skipErrorMessage: true })
+}
+
+export function refreshImmWebOfficeToken(file, signal) {
+  return post('/imm/weboffice/refreshToken', file, { signal, skipErrorMessage: true })
 }

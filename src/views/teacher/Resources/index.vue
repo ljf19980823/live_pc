@@ -667,11 +667,13 @@ export default {
         this.showVideoDialog = true
         return
       }
-      // 文档类（doc/ppt/pdf）→ ONLYOFFICE 预览
+      // 文档类（doc/ppt/pdf）交给预览引擎选择组件。
       if (['3', '5', '6'].includes(fileType)) {
         this.filePreviewData = {
           name: name || '',
           path: url,
+          sourceType: 'BUSINESS_FILE',
+          fileId: String(item.id ?? ''),
           urlExpireAt: item.urlExpireAt,
           refreshSource: () => this.resolveBusinessFile(item, isGroup, groupId, directoryId)
         }
