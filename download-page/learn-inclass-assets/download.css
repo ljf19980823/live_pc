@@ -267,22 +267,29 @@ h1 span {
   margin: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 480px) {
   .page {
     --unit: clamp(0.7px, 0.2666667vw, 1.28px);
+    --min-hero-height: 100px;
+    --download-space: calc(320 * var(--unit));
+    display: flex;
+    flex-direction: column;
     max-width: 480px;
-    min-height: max(100vh, calc(812 * var(--unit)));
-    min-height: max(100svh, calc(812 * var(--unit)));
-    background: url("./hero-mobile.png") center calc(-9 * var(--unit)) /
-      calc(399 * var(--unit)) auto no-repeat #e4edfc;
+    min-height: 100vh;
+    min-height: 100svh;
+    background: #e4edfc;
   }
 
   .site-header {
-    height: calc(389 * var(--unit));
+    /* Reserve space for the download links when browser toolbars reduce the viewport. */
+    height: clamp(var(--min-hero-height), calc(100vh - var(--download-space)), calc(389 * var(--unit)));
+    height: clamp(var(--min-hero-height), calc(100svh - var(--download-space)), calc(389 * var(--unit)));
+    flex: none;
     align-items: flex-start;
     padding: calc(17 * var(--unit)) calc(18 * var(--unit)) 0;
     border: 0;
-    background: transparent;
+    background: url("./hero-mobile.png") center 35% /
+      max(100%, calc(399 * var(--unit))) auto no-repeat;
   }
 
   .logo {
@@ -290,7 +297,7 @@ h1 span {
   }
 
   .content {
-    min-height: calc(423 * var(--unit));
+    flex: 1;
     padding: calc(29 * var(--unit)) calc(20 * var(--unit)) calc(30 * var(--unit));
     border-top: 1px solid white;
     border-radius: calc(27 * var(--unit)) calc(27 * var(--unit)) 0 0;
@@ -365,7 +372,7 @@ h1 span {
     display: grid;
     gap: calc(13 * var(--unit)) calc(8 * var(--unit));
     width: 100%;
-    margin-top: calc(42 * var(--unit));
+    margin-top: calc(22 * var(--unit));
   }
 
   .download-main {
@@ -406,5 +413,26 @@ h1 span {
   .arrow {
     width: calc(9 * var(--unit));
     margin: 0;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 500px), (pointer: coarse) and (max-height: 480px) {
+  .page {
+    --unit: clamp(0.7px, 0.2666667vw, 1px);
+    --min-hero-height: 84px;
+    --download-space: calc(280 * var(--unit));
+  }
+
+  .content {
+    padding-top: calc(16 * var(--unit));
+  }
+
+  .downloads-mobile {
+    gap: calc(6 * var(--unit)) calc(8 * var(--unit));
+    margin-top: calc(14 * var(--unit));
+  }
+
+  .download-main {
+    min-height: max(44px, calc(52 * var(--unit)));
   }
 }
