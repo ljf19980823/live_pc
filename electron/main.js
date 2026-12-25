@@ -429,6 +429,25 @@ function quitApplication () {
 }
 
 // ─── 自定义退出确认弹窗 ───────────────────────────────────────────────────
+function enableDevToolsShortcuts (win) {
+  const { webContents } = win
+  webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return
+
+    const key = String(input.key || '').toLowerCase()
+    const isF12 = key === 'f12'
+    const isInspectShortcut = (input.control || input.meta) && input.shift && key === 'i'
+    if (!isF12 && !isInspectShortcut) return
+
+    event.preventDefault()
+    if (webContents.isDevToolsOpened()) {
+      webContents.closeDevTools()
+    } else {
+      webContents.openDevTools({ mode: 'detach' })
+    }
+  })
+}
+
 function showExitConfirmDialog () {
   if (isQuitting || !mainWindow || mainWindow.isDestroyed()) return
   if (exitConfirmWindow && !exitConfirmWindow.isDestroyed()) {
@@ -453,13 +472,14 @@ function showExitConfirmDialog () {
     show: false,
     transparent: true,
     webPreferences: {
-      devTools: true,
+      devTools: !app.isPackaged,
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'confirm-dialog-preload.js')
     }
   })
   exitConfirmWindow = confirmWin
+  enableDevToolsShortcuts(confirmWin)
 
   confirmWin.loadFile(path.join(__dirname, 'confirm-dialog.html'))
 
@@ -526,13 +546,15 @@ function createWindow () {
     title: 'Learn InClass',
     icon: iconPath,
     webPreferences: {
-      devTools: true,
+      devTools: !app.isPackaged,
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: false,
       preload: path.join(__dirname, 'preload.js')
     }
   })
+
+  enableDevToolsShortcuts(mainWindow)
 
   if (isDev) {
     mainWindow.loadURL('http://localhost:8080')
@@ -743,7 +765,7 @@ function openLinkPreviewWindow (rawUrl) {
     title: '链接内容',
     icon: iconPath,
     webPreferences: {
-      devTools: true,
+      devTools: !app.isPackaged,
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -751,6 +773,7 @@ function openLinkPreviewWindow (rawUrl) {
     }
   })
 
+  enableDevToolsShortcuts(linkWindow)
   linkPreviewWindows.add(linkWindow)
   linkWindow.once('ready-to-show', () => linkWindow.show())
   linkWindow.on('closed', () => linkPreviewWindows.delete(linkWindow))
