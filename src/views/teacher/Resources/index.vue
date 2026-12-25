@@ -100,6 +100,9 @@
                 <img :src="getFileIcon(item.fileType)" alt="" class="type-icon" />
               </div>
               <span class="file-name">{{ item.name }}</span>
+              <span v-if="isFileDownloading(item)" class="download-status" role="status">
+                <i class="el-icon-loading" aria-hidden="true"></i> 准备下载…
+              </span>
               <span v-if="item.fileType === '1' && item.childCount > 0" class="child-count">{{ item.childCount }} 个</span>
             </div>
             <div class="col-operator">{{ item.operator || '—' }}</div>
@@ -122,7 +125,13 @@
                 </button>
                 <div class="more-menu" v-if="item.showMore" @click.stop>
                   <div class="more-menu-item" @click="openRenameDialog(item)">重命名</div>
-                  <div v-if="item.fileType !== '1'" class="more-menu-item" @click="handleDownloadFile(item)">下载</div>
+                  <button
+                    v-if="item.fileType !== '1'"
+                    type="button"
+                    class="more-menu-item"
+                    :disabled="isFileDownloading(item)"
+                    @click="handleDownloadFile(item)"
+                  >下载</button>
                 </div>
               </div>
             </div>
@@ -268,6 +277,9 @@
                   <img :src="getFileIcon(item.fileType)" alt="" class="type-icon" />
                 </div>
                 <span class="file-name">{{ item.name }}</span>
+                <span v-if="isFileDownloading(item)" class="download-status" role="status">
+                  <i class="el-icon-loading" aria-hidden="true"></i> 准备下载…
+                </span>
                 <span v-if="item.fileType === '1' && item.childCount > 0" class="child-count">{{ item.childCount }} 个</span>
               </div>
               <div class="col-operator">{{ item.operator || '—' }}</div>
@@ -291,7 +303,13 @@
                   </button>
                   <div class="more-menu" v-if="item.showMore" @click.stop>
                     <div class="more-menu-item" @click="openRenameDialog(item)">重命名</div>
-                    <div v-if="item.fileType !== '1'" class="more-menu-item" @click="handleDownloadFile(item)">下载</div>
+                    <button
+                      v-if="item.fileType !== '1'"
+                      type="button"
+                      class="more-menu-item"
+                      :disabled="isFileDownloading(item)"
+                      @click="handleDownloadFile(item)"
+                    >下载</button>
                   </div>
                 </div>
               </div>
@@ -460,6 +478,7 @@ export default {
       groupUploadPendingCount: 0,
       myUploadQueue: [],
       groupUploadQueue: [],
+      pendingDownloads: {},
       latestGroupUpdate: '',
 
       // 文件预览
@@ -900,38 +919,57 @@ export default {
     handleResourceAccessError() {
       this.$message.error('文件访问失败，请重试')
     },
+    getDownloadKey(item) {
+      return this.activeTab === 'group' ? `group:${this.selectedGroup}:${item.id}` : `my:${item.id}`
+    },
+    isFileDownloading(item) {
+      return Boolean(this.pendingDownloads[this.getDownloadKey(item)])
+    },
     async handleDownloadFile(item) {
-      try {
-        item = await this.resolveBusinessFile(item, this.activeTab === 'group')
-      } catch (_) {
-        this.$message.error('文件访问地址刷新失败，请刷新列表后重试')
-        return
-      }
-      const url = item.url || item.fileUrl || item.path || ''
-      if (!url) return
+      const downloadKey = this.getDownloadKey(item)
+      if (this.pendingDownloads[downloadKey]) return
+
+      this.$set(this.pendingDownloads, downloadKey, true)
       item.showMore = false
+      let objectUrl
       try {
-        const res = await fetch(url)
-        if (!res.ok) {
-          this.$message.error('文件访问失败，请重试')
+        try {
+          item = await this.resolveBusinessFile(item, this.activeTab === 'group')
+        } catch {
+          this.$message.error('文件访问地址刷新失败，请刷新列表后重试')
           return
         }
-        const blob = await res.blob()
-        const objectUrl = URL.createObjectURL(blob)
+        const url = item.url || item.fileUrl || item.path || ''
+        if (!url) {
+          this.$message.warning('文件地址不存在')
+          return
+        }
+
+        try {
+          const res = await fetch(url)
+          if (!res.ok) {
+            this.handleResourceAccessError()
+            return
+          }
+          objectUrl = URL.createObjectURL(await res.blob())
+        } catch {
+          // 保留跨域请求失败时直接使用原链接的下载方式。
+        }
+
         const a = document.createElement('a')
-        a.href = objectUrl
+        a.href = objectUrl || url
         a.download = item.name || '文件'
         document.body.appendChild(a)
-        a.click()
-        document.body.removeChild(a)
-        URL.revokeObjectURL(objectUrl)
+        try {
+          a.click()
+        } finally {
+          document.body.removeChild(a)
+        }
       } catch {
-        const a = document.createElement('a')
-        a.href = url
-        a.download = item.name || '文件'
-        document.body.appendChild(a)
-        a.click()
-        document.body.removeChild(a)
+        this.handleResourceAccessError()
+      } finally {
+        if (objectUrl) URL.revokeObjectURL(objectUrl)
+        this.$delete(this.pendingDownloads, downloadKey)
       }
     },
   },
@@ -1297,6 +1335,13 @@ export default {
   flex-shrink: 0;
 }
 
+.download-status {
+  color: #0049FF;
+  flex-shrink: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .btn-delete {
   display: inline-flex;
   align-items: center;
@@ -1360,7 +1405,17 @@ export default {
     font-size: 13px;
     color: #333;
     cursor: pointer;
-    &:hover { background: #f5f7ff; color: #0049FF; }
+    &:not(:disabled):hover { background: #f5f7ff; color: #0049FF; }
+  }
+  button.more-menu-item {
+    width: 100%;
+    border: 0;
+    background: none;
+    text-align: left;
+    &:disabled {
+      color: #8A93A3;
+      cursor: not-allowed;
+    }
   }
 }
 
