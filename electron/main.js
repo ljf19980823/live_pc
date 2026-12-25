@@ -453,7 +453,7 @@ function showExitConfirmDialog () {
     show: false,
     transparent: true,
     webPreferences: {
-      devTools: !app.isPackaged,
+      devTools: true,
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'confirm-dialog-preload.js')
@@ -526,7 +526,7 @@ function createWindow () {
     title: 'Learn InClass',
     icon: iconPath,
     webPreferences: {
-      devTools: !app.isPackaged,
+      devTools: true,
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: false,
@@ -743,7 +743,7 @@ function openLinkPreviewWindow (rawUrl) {
     title: '链接内容',
     icon: iconPath,
     webPreferences: {
-      devTools: !app.isPackaged,
+      devTools: true,
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
