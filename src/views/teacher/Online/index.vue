@@ -2187,21 +2187,11 @@ created() {
       if (!this.quizClassIds.length && this.classList.length) {
         this.quizClassIds = [this.classList[0].value]
       }
-      if (!this.quizClassIds.length) {
-        this.quizList = []
-        this.quizTotal = 0
-        this.quizTotalPage = 0
-        this.quizSubjectOptions = []
-        this.afterQuizOptions = []
-        this.teacherOptions = []
-        this.quizLoading = false
-        return
-      }
       await Promise.all([
         this.fetchQuizSubjectOptions(),
         this.fetchQuizFilterOptions()
       ])
-      this.fetchQuizList()
+      await this.fetchQuizList()
     },
     async handleQuizClassChange() {
       this.quizPageNum = 1

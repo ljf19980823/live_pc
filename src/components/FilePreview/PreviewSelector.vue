@@ -48,7 +48,7 @@ export default {
       return this.previewMode === 'onlyoffice' ? OnlyOfficeFilePreview : YozoFilePreview
     },
     useAliyunImm() {
-      if (this.previewMode !== 'aliyun_imm' || !this.file) return false
+      if (this.previewMode !== 'aliyunImm' || !this.file) return false
       const role = this.$store.getters['user/role'] || getUserInfo()?.role
       const { sourceType, fileId } = this.file
       return role !== 'VISITOR' && Boolean(getToken()) &&
@@ -82,7 +82,7 @@ export default {
         if (requestId !== this.configRequestId || !this.visible) return
 
         const config = Array.isArray(res && res.data) ? res.data[0] : res && res.data
-        this.previewMode = String(config?.moduleValue || '').trim().toLowerCase()
+        this.previewMode = String(config?.moduleValue || '').trim()
       } catch (error) {
         if (requestId === this.configRequestId && this.visible) {
           // Preserve the existing preview path if config lookup is temporarily unavailable.
